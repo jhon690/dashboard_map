@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Shipment Map Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson@3.0.2/dist/topojson.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#0c0e14;--surface:#13151f;--card:#1a1d2a;
+  --border:#252838;--from:#4f8ef7;--to:#f74f7a;--both:#a855f7;
+  --text:#e8eaf0;--muted:#6b7080;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;min-height:100vh;}
+
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 28px;border-bottom:1px solid var(--border);background:var(--surface);flex-wrap:wrap;gap:10px;}
+.brand h1{font-size:1.05rem;font-weight:600;letter-spacing:-0.02em;}
+.brand p{font-size:0.68rem;color:var(--muted);margin-top:2px;font-family:monospace;}
+.legend{display:flex;gap:14px;}
+.leg{display:flex;align-items:center;gap:6px;font-size:0.7rem;color:var(--muted);}
+.leg-dot{width:9px;height:9px;border-radius:50%;}
+
+.upload-wrap{display:flex;align-items:center;justify-content:center;min-height:calc(100vh - 60px);}
+.upload-area{
+  border:1.5px dashed var(--border);border-radius:12px;
+  padding:48px 40px;text-align:center;cursor:pointer;
+  transition:border-color 0.2s;background:var(--surface);width:440px;
+}
+.upload-area:hover,.upload-area.drag{border-color:var(--from);}
+.upload-area .icon{font-size:2.4rem;margin-bottom:14px;}
+.upload-area h2{font-size:1rem;font-weight:500;margin-bottom:6px;}
+.upload-area p{font-size:0.74rem;color:var(--muted);line-height:1.7;}
+.btn-up{display:inline-block;margin-top:14px;padding:8px 22px;background:var(--from);border:none;border-radius:6px;color:#fff;font-size:0.78rem;font-weight:500;cursor:pointer;font-family:'DM Sans',sans-serif;}
+
+#app{display:none;padding:20px 28px;}
+#app.show{display:block;}
+
+.kpi-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:16px;}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 14px;}
+.kpi-label{font-size:0.6rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:3px;font-family:monospace;}
+.kpi-value{font-size:1.25rem;font-weight:600;}
+
+.controls{display:flex;gap:8px;margin-bottom:14px;align-items:center;}
+.tog{padding:5px 14px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:0.72rem;cursor:pointer;transition:all 0.15s;font-family:'DM Sans',sans-serif;}
+.tog.af{background:#1a2a4a;border-color:var(--from);color:var(--from);}
+.tog.at{background:#2a1a1a;border-color:var(--to);color:var(--to);}
+.tog.ab{background:#1e1a2a;border-color:var(--both);color:var(--both);}
+#file-tag{font-size:0.68rem;color:var(--muted);margin-left:auto;font-family:monospace;}
+
+.layout{display:grid;grid-template-columns:1fr 280px;gap:14px;}
+.map-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px;position:relative;}
+.map-card h3{font-size:0.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:10px;font-family:monospace;}
+#map-container svg{width:100%;height:auto;display:block;}
+
+/* State paths */
+.state{stroke:#0c0e14;stroke-width:0.8;transition:fill 0.3s,opacity 0.2s;cursor:pointer;}
+.state:hover{opacity:0.75;stroke-width:1.5;stroke:#fff;}
+.state-label{font-size:9px;fill:rgba(255,255,255,0.85);pointer-events:none;font-family:'DM Sans',sans-serif;font-weight:500;}
+.state-count{display:none;}
+.trow{border-bottom:1px solid #1e2030;transition:background 0.1s;}
+.trow:hover{background:#252838;}
+
+/* Tooltip */
+.tip{position:fixed;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 14px;font-size:0.73rem;pointer-events:none;z-index:999;display:none;min-width:130px;box-shadow:0 8px 24px rgba(0,0,0,0.5);}
+.tip-name{font-weight:600;font-size:0.82rem;margin-bottom:6px;}
+.tip-row{display:flex;justify-content:space-between;gap:14px;color:var(--muted);margin-top:3px;}
+.tip-val{font-family:monospace;font-weight:500;}
+
+/* Sidebar */
+.rank-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;}
+.rank-card h3{font-size:0.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:10px;font-family:monospace;}
+.rrow{display:flex;align-items:center;gap:7px;padding:4px 0;border-bottom:1px solid #1e2030;}
+.rrow:last-child{border-bottom:none;}
+.rn{font-family:monospace;font-size:0.63rem;color:var(--muted);width:18px;}
+.rs{font-size:0.74rem;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.rb{flex:1;background:#1e2030;border-radius:2px;height:4px;overflow:hidden;}
+.rbf{height:100%;border-radius:2px;}
+.rv{font-family:monospace;font-size:0.68rem;width:26px;text-align:right;}
+
+/* Scale */
+.scale-bar{display:flex;align-items:center;gap:8px;margin-top:8px;}
+.scale-grad{height:8px;flex:1;border-radius:4px;}
+.scale-labels{display:flex;justify-content:space-between;font-size:0.6rem;color:var(--muted);font-family:monospace;margin-top:3px;}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>Shipment Flow Map — USA</h1>
+    <p>FROM · TO volume by state</p>
+  </div>
+  <div class="legend">
+    <div class="leg"><div class="leg-dot" style="background:var(--from)"></div>From</div>
+    <div class="leg"><div class="leg-dot" style="background:var(--to)"></div>To</div>
+    <div class="leg"><div class="leg-dot" style="background:var(--both)"></div>Both</div>
+  </div>
+</header>
+
+<div class="upload-wrap" id="upload-wrap">
+  <div class="upload-area" id="upload-zone"
+    onclick="document.getElementById('fi').click()"
+    ondragover="event.preventDefault();this.classList.add('drag')"
+    ondragleave="this.classList.remove('drag')"
+    ondrop="event.preventDefault();this.classList.remove('drag');handleFile(event.dataTransfer.files[0])">
+    <div class="icon">🗺️</div>
+    <h2>Load your Excel file</h2>
+    <p>Sheet <strong>data</strong> with <strong>From</strong> and <strong>To</strong> columns<br/>Format: <code>SPRINGFIELD, MO 65802</code></p>
+    <button class="btn-up" onclick="event.stopPropagation();document.getElementById('fi').click()">Select file</button>
+    <input type="file" id="fi" accept=".xlsx,.xls" style="display:none" onchange="handleFile(this.files[0])"/>
+  </div>
+</div>
+
+<div id="app">
+  <div class="kpi-row" id="kpis"></div>
+  <div class="controls">
+    <button class="tog af" onclick="setMode('from',this)">📤 From</button>
+    <button class="tog" onclick="setMode('to',this)">📥 To</button>
+    <button class="tog" onclick="setMode('both',this)">⇄ Both</button>
+    <span id="file-tag"></span>
+  </div>
+  <div class="layout">
+    <div class="map-card">
+      <h3 id="map-title">Origins by State</h3>
+      <div id="map-container"></div>
+      <div class="scale-bar" id="scale-bar" style="display:none">
+        <span style="font-size:0.6rem;color:var(--muted);font-family:'DM Mono',monospace">0</span>
+        <div class="scale-grad" id="scale-grad"></div>
+        <span style="font-size:0.6rem;color:var(--muted);font-family:'DM Mono',monospace" id="scale-max">—</span>
+      </div>
+    </div>
+    <div class="rank-card">
+      <h3 id="rank-title">Top States</h3>
+      <div id="rank-list"></div>
+    </div>
+  </div>
+
+  <!-- Tabla de envíos -->
+  <div style="margin-top:16px;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap;gap:8px;">
+      <h3 style="font-size:0.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;font-family:monospace;">Shipment Records</h3>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input type="text" id="tbl-search" placeholder="Broker, Owner, State..." oninput="filterTable()"
+          style="background:#252838;border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:0.72rem;font-family:monospace;width:200px;outline:none;"/>
+        <span id="tbl-count" style="font-size:0.68rem;color:var(--muted);font-family:monospace;"></span>
+      </div>
+    </div>
+    <div style="overflow-x:auto;max-height:380px;overflow-y:auto;">
+      <table id="ship-table" style="width:100%;border-collapse:collapse;font-size:0.74rem;">
+        <thead>
+          <tr style="border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--card);">
+            <th onclick="sortTable('broker')"    style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;">Broker ↕</th>
+            <th onclick="sortTable('owner')"     style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;">Truck Owner ↕</th>
+            <th onclick="sortTable('fromState')" style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;">From ↕</th>
+            <th onclick="sortTable('toState')"   style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;">To ↕</th>
+            <th onclick="sortTable('rate')"      style="padding:9px 12px;text-align:right;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;">Rate ↕</th>
+            <th onclick="sortTable('rpm')"       style="padding:9px 12px;text-align:right;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;">RPM ↕</th>
+          </tr>
+        </thead>
+        <tbody id="ship-tbody"></tbody>
+      </table>
+    </div>
+    <!-- Tabla Truck Performance -->
+  <div style="margin-top:16px;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;" id="truck-card" style="display:none">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap;gap:8px;">
+<h3 style="font-size:0.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;font-family:monospace;">🚛 Truck Performance</h3>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input type="text" id="truck-search" placeholder="Search truck..." oninput="filterTruckTable()"
+          style="background:#252838;border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:0.72rem;font-family:monospace;width:180px;outline:none;"/>
+        <span id="truck-count" style="font-size:0.68rem;color:var(--muted);font-family:monospace;"></span>
+      </div>
+    </div>
+    <div style="overflow-x:auto;max-height:380px;overflow-y:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:0.74rem;">
+        <thead>
+          <tr style="border-bottom:1px solid var(--border);background:var(--card);">
+            <th onclick="sortTruck('truck')"      style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:var(--card)">Truck ↕</th>
+            <th onclick="sortTruck('totalMiles')" style="padding:9px 12px;text-align:right;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:var(--card)">Total Miles ↕</th>
+            <th onclick="sortTruck('brate')"      style="padding:9px 12px;text-align:right;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:var(--card)">BRate ↕</th>
+            <th onclick="sortTruck('activeDays')" style="padding:9px 12px;text-align:right;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:var(--card)">Active Days ↕</th>
+            <th onclick="sortTruck('loadDate')"   style="padding:9px 12px;text-align:center;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:var(--card)">Load Date ↕</th>
+            <th onclick="sortTruck('rpm')"        style="padding:9px 12px;text-align:right;color:#a855f7;font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:var(--card)">BRate/Mile ↕</th>
+          </tr>
+        </thead>
+        <tbody id="truck-tbody"></tbody>
+      </table>
+    </div>
+  <!-- Truck drill-down panel -->
+  <div id="truck-drill" style="display:none;margin-top:14px;background:#1a1d2a;border:1px solid #3a2d6a;border-radius:10px;overflow:hidden;">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#1e1a30;border-bottom:1px solid #3a2d6a;flex-wrap:wrap;gap:8px;">
+      <div>
+        <div id="drill-truck-name" style="font-size:0.9rem;font-weight:600;color:var(--text);">—</div>
+        <div id="drill-truck-meta" style="font-size:0.68rem;color:#a855f7;font-family:monospace;margin-top:2px;">—</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input type="text" id="drill-search" placeholder="From, To, Route..." oninput="filterDrill()"
+          style="background:#252838;border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:0.72rem;font-family:monospace;width:180px;outline:none;"/>
+        <button onclick="closeTruckDrill()" style="background:#252838;border:1px solid var(--border);color:var(--muted);padding:5px 12px;border-radius:6px;font-size:0.72rem;cursor:pointer;font-family:monospace;">✕ Cerrar</button>
+      </div>
+    </div>
+    <div style="overflow-x:auto;max-height:360px;overflow-y:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:0.74rem;">
+        <thead>
+          <tr style="border-bottom:1px solid var(--border);background:#1a1d2a;">
+            <th onclick="sortDrill('fromState')" style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">From ↕</th>
+            <th onclick="sortDrill('toState')"   style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">To ↕</th>
+            <th onclick="sortDrill('rate')"      style="padding:9px 12px;text-align:right;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">Rate ↕</th>
+            <th onclick="sortDrill('loadDate')"  style="padding:9px 12px;text-align:center;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">Load Date ↕</th>
+            <th onclick="sortDrill('broker')"    style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">Broker ↕</th>
+          </tr>
+        </thead>
+        <tbody id="drill-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+
+
+function fmtMoney(n){ if(!n) return '—'; return '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+function filterTable(){
+  const q=(document.getElementById('tbl-search')?.value||'').toLowerCase();
+  filteredRows = q
+    ? allRows.filter(r=>
+        r.broker.toLowerCase().includes(q)||
+        r.owner.toLowerCase().includes(q)||
+        r.fromState.toLowerCase().includes(q)||
+        r.toState.toLowerCase().includes(q)||
+        r.fromFull.toLowerCase().includes(q)||
+        r.toFull.toLowerCase().includes(q))
+    : [...allRows];
+  renderTable();
+}
+
+function sortTable(field){
+  if(tblSortField===field) tblSortDir*=-1;
+  else { tblSortField=field; tblSortDir=field==='broker'||field==='owner'?1:-1; }
+  renderTable();
+}
+
+function renderTable(){
+  const sorted=[...filteredRows].sort((a,b)=>{
+    const va=a[tblSortField], vb=b[tblSortField];
+    if(typeof va==='string') return va.localeCompare(vb)*tblSortDir;
+    return (vb-va)*tblSortDir*-1;
+  });
+  const el=document.getElementById('tbl-count');
+  if(el) el.textContent=sorted.length+' of '+allRows.length+' records';
+  const tbody=document.getElementById('ship-tbody');
+  if(!tbody) return;
+  if(!sorted.length){
+    tbody.innerHTML='<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--muted)">No records</td></tr>';
+    return;
+  }
+  tbody.innerHTML=sorted.map((r,i)=>
+    '<tr class="trow">'+
+      '<td style="padding:8px 12px;color:var(--text)">'+r.broker+'</td>'+
+      '<td style="padding:8px 12px;color:var(--text)">'+r.owner+'</td>'+
+      '<td style="padding:8px 12px"><span style="color:var(--from);font-size:0.72rem">'+r.fromState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.fromFull+'</span></td>'+
+      '<td style="padding:8px 12px"><span style="color:var(--to);font-size:0.72rem">'+r.toState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.toFull+'</span></td>'+
+      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rate)+'</td>'+
+      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rpm)+'</td>'+
+      '<td style="padding:8px 12px;text-align:center;font-family:monospace;color:var(--muted);font-size:0.7rem">'+r.loadDate+'</td>'+
+    '</tr>'
+  ).join('');
+}
+function fmtMoney(n){ if(!n) return '—'; return '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+function filterTable(){
+  const q=(document.getElementById('tbl-search')?.value||'').toLowerCase();
+  filteredRows = q
+    ? allRows.filter(r=>
+        r.broker.toLowerCase().includes(q)||
+        r.owner.toLowerCase().includes(q)||
+        r.fromState.toLowerCase().includes(q)||
+        r.toState.toLowerCase().includes(q)||
+        r.fromFull.toLowerCase().includes(q)||
+        r.toFull.toLowerCase().includes(q))
+    : [...allRows];
+  renderTable();
+}
+
+function sortTable(field){
+  if(tblSortField===field) tblSortDir*=-1;
+  else { tblSortField=field; tblSortDir=field==='broker'||field==='owner'?1:-1; }
+  renderTable();
+}
+
+function renderTable(){
+  const sorted=[...filteredRows].sort((a,b)=>{
+    const va=a[tblSortField], vb=b[tblSortField];
+    if(typeof va==='string') return va.localeCompare(vb)*tblSortDir;
+    return (vb-va)*tblSortDir*-1;
+  });
+  const el=document.getElementById('tbl-count');
+  if(el) el.textContent=sorted.length+' of '+allRows.length+' records';
+  const tbody=document.getElementById('ship-tbody');
+  if(!tbody) return;
+  if(!sorted.length){
+    tbody.innerHTML='<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--muted)">No records</td></tr>';
+    return;
+  }
+  tbody.innerHTML=sorted.map((r,i)=>
+    '<tr class="trow">'+
+      '<td style="padding:8px 12px;color:var(--text)">'+r.broker+'</td>'+
+      '<td style="padding:8px 12px;color:var(--text)">'+r.owner+'</td>'+
+      '<td style="padding:8px 12px"><span style="color:var(--from);font-size:0.72rem">'+r.fromState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.fromFull+'</span></td>'+
+      '<td style="padding:8px 12px"><span style="color:var(--to);font-size:0.72rem">'+r.toState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.toFull+'</span></td>'+
+      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rate)+'</td>'+
+      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rpm)+'</td>'+
+      '<td style="padding:8px 12px;text-align:center;font-family:monospace;color:var(--muted);font-size:0.7rem">'+r.loadDate+'</td>'+
+    '</tr>'
+  ).join('');
+}
+function fmtMoney(n){ if(!n) return '—'; return '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+function filterTable(){
+  const q=(document.getElementById('tbl-search')?.value||'').toLowerCase();
+  filteredRows = q
+    ? allRows.filter(r=>
+        r.broker.toLowerCase().includes(q)||
+        r.owner.toLowerCase().includes(q)||
+        r.fromState.toLowerCase().includes(q)||
+        r.toState.toLowerCase().includes(q)||
+        r.fromFull.toLowerCase().includes(q)||
+        r.toFull.toLowerCase().includes(q))
+    : [...allRows];
+  renderTable();
+}
+
+function sortTable(field){
+  if(tblSortField===field) tblSortDir*=-1;
+  else { tblSortField=field; tblSortDir=field==='broker'||field==='owner'?1:-1; }
+  renderTable();
+}
+
+function renderTable(){
+  const sorted=[...filteredRows].sort((a,b)=>{
+    const va=a[tblSortField], vb=b[tblSortField];
+    if(typeof va==='string') return va.localeCompare(vb)*tblSortDir;
+    return (vb-va)*tblSortDir*-1;
+  });
+  const el=document.getElementById('tbl-count');
+  if(el) el.textContent=sorted.length+' of '+allRows.length+' records';
+  const tbody=document.getElementById('ship-tbody');
+  if(!tbody) return;
+  if(!sorted.length){
+    tbody.innerHTML='<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--muted)">No records</td></tr>';
+    return;
+  }
+  tbody.innerHTML=sorted.map((r,i)=>
+    '<tr class="trow">'+
+      '<td style="padding:8px 12px;color:var(--text)">'+r.broker+'</td>'+
+      '<td style="padding:8px 12px;color:var(--text)">'+r.owner+'</td>'+
+      '<td style="padding:8px 12px"><span style="color:var(--from);font-size:0.72rem">'+r.fromState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.fromFull+'</span></td>'+
+      '<td style="padding:8px 12px"><span style="color:var(--to);font-size:0.72rem">'+r.toState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.toFull+'</span></td>'+
+      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rate)+'</td>'+
+      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rpm)+'</td>'+
+      '<td style="padding:8px 12px;text-align:center;font-family:monospace;color:var(--muted);font-size:0.7rem">'+r.loadDate+'</td>'+
+    '</tr>'
+  ).join('');
+}
+
+const STATE_NAMES={AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming',DC:'D.C.'};
+
+let fromMap={}, toMap={}, mode='from', usGeo=null;
+let allRows=[], filteredRows=[], tblSortField='rate', tblSortDir=-1;
+let truckRows=[], filteredTrucks=[], truckSortField='brate', truckSortDir=-1;
+
+function parseLoadDate(val){
+  if(!val) return '—';
+  const s = val.toString().trim();
+  // Formato: "05-28-2026 14:30" → mes=05, año=2026
+  const m = s.match(/^(\d{2})-(\d{2})-(\d{4})/);
+  if(m) return m[1]+'/'+m[3];
+  // Formato "2026-05-28" → mes=05, año=2026
+  const m2 = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(m2) return m2[2]+'/'+m2[1];
+  // Fecha serial de Excel
+  if(!isNaN(Number(s))){
+    const d = new Date(Math.round((Number(s)-25569)*86400*1000));
+    const mo = String(d.getUTCMonth()+1).padStart(2,'0');
+    return mo+'/'+d.getUTCFullYear();
+  }
+  return s.slice(0,7);
+}
+
+function extractState(str){
+  if(!str) return null;
+  str = str.toString().trim();
+  const m = str.match(/,\s*([A-Z]{2})(?:\s+\d{5})?$/);
+  if(m) return m[1];
+  const m2 = str.match(/\b([A-Z]{2})\b/g);
+  return m2 && m2.length ? m2[m2.length-1] : null;
+}
+
+function handleFile(file){
+  if(!file) return;
+  document.getElementById('file-tag').textContent = file.name;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const wb = XLSX.read(e.target.result,{type:'array'});
+    const sn = wb.SheetNames.find(n=>n.toLowerCase()==='data')||wb.SheetNames[0];
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn],{defval:''});
+    const cols = Object.keys(rows[0]||{});
+    const fc = cols.find(c=>c.toLowerCase().includes('from'));
+    const tc = cols.find(c=>c.toLowerCase().includes('to'));
+    fromMap={}; toMap={}; allRows=[];
+    // Detectar columnas broker, owner, rate, rpm
+    const bc = cols.find(c=>c.toLowerCase().includes('broker'));
+    const oc = cols.find(c=>c.toLowerCase().includes('owner')||c.toLowerCase().includes('truck'));
+    const rc = cols.find(c=>c.toLowerCase().includes('rate')&&!c.toLowerCase().includes('rpm')&&!c.toLowerCase().includes('brate'));
+    const rpmC = cols.find(c=>c.toLowerCase().includes('rpm'));
+    // Columnas exactas proporcionadas por el usuario
+    const truckC = cols.find(c=>c==='Truck');
+    const milesC = cols.find(c=>c==='Total Miles');
+    const brateC = cols.find(c=>c==='BRate');
+    const daysC  = cols.find(c=>c==='Active Days');
+    const dateC  = cols.find(c=>c==='Load Date');
+    rows.forEach(r=>{
+      const f=extractState((r[fc]||'').toString());
+      const t=extractState((r[tc]||'').toString());
+      if(f) fromMap[f]=(fromMap[f]||0)+1;
+      if(t) toMap[t]=(toMap[t]||0)+1;
+      allRows.push({
+        truck:     (r[truckC]||'').toString().trim()||'—',
+        broker:    (r[bc]||'').toString().trim()||'—',
+        owner:     (r[oc]||'').toString().trim()||'—',
+        fromFull:  (r[fc]||'').toString().trim(),
+        fromState: f||'—',
+        toFull:    (r[tc]||'').toString().trim(),
+        toState:   t||'—',
+        rate:      parseFloat((r[rc]||'0').toString().replace(/[$,]/g,''))||0,
+        rpm:       parseFloat((r[rpmC]||'0').toString().replace(/[$,]/g,''))||0,
+        loadDate:  parseLoadDate(r[dateC]),
+      });
+    });
+    filteredRows=[...allRows];
+    renderTable();
+    // Procesar truck data si existen esas columnas
+    if(truckC||milesC||brateC){
+      const truckMap={};
+      rows.forEach(r=>{
+        const truck=(r[truckC]||'').toString().trim()||'—';
+        if(!truckMap[truck]) truckMap[truck]={truck,totalMiles:0,brate:0,activeDays:0,dates:new Set()};
+        const parseFlex = v => {
+          if(typeof v === 'number') return v;
+          const s = (v||'0').toString().replace(/[$]/g,'').trim();
+          // Formato europeo: 2.325,41 → 2325.41 | Formato US: 2,325.41 → 2325.41
+          const clean = s.includes(',') && s.includes('.')
+            ? (s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g,'').replace(',','.') : s.replace(/,/g,''))
+            : s.replace(/,/g,'');
+          return parseFloat(clean)||0;
+        };
+        truckMap[truck].totalMiles += parseFlex(r[milesC]);
+        truckMap[truck].brate      += parseFlex(r[brateC]);
+        truckMap[truck].activeDays += parseFlex(r[daysC]);
+        const ld = parseLoadDate(r[dateC]);
+        if(ld && ld!=='—') truckMap[truck].dates.add(ld);
+      });
+      truckRows = Object.values(truckMap).map(t=>({
+        truck: t.truck,
+        totalMiles: t.totalMiles,
+        brate: t.brate,
+        activeDays: t.activeDays,
+        loadDate: [...t.dates].sort().join(', ') || '—',
+        rpm: t.totalMiles>0 ? t.brate/t.totalMiles : 0
+      }));
+      filteredTrucks=[...truckRows];
+      renderTruckTable();
+      document.getElementById('truck-card').style.display='block';
+
+    }
+    buildKPIs(rows.length);
+    document.getElementById('upload-wrap').style.display='none';
+    document.getElementById('app').classList.add('show');
+    loadMap();
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function buildKPIs(total){
+  const tf=Object.keys(fromMap).length, tt=Object.keys(toMap).length;
+  const topF=Object.entries(fromMap).sort((a,b)=>b[1]-a[1])[0];
+  const topT=Object.entries(toMap).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById('kpis').innerHTML=
+    '<div class="kpi"><div class="kpi-label">Total</div><div class="kpi-value">'+total.toLocaleString()+'</div></div>'+
+    '<div class="kpi"><div class="kpi-label">From States</div><div class="kpi-value" style="color:var(--from)">'+tf+'</div></div>'+
+    '<div class="kpi"><div class="kpi-label">To States</div><div class="kpi-value" style="color:var(--to)">'+tt+'</div></div>'+
+    '<div class="kpi"><div class="kpi-label">Top Origin</div><div class="kpi-value" style="color:var(--from);font-size:1rem">'+(topF?topF[0]+' · '+topF[1]:'—')+'</div></div>'+
+    '<div class="kpi"><div class="kpi-label">Top Dest.</div><div class="kpi-value" style="color:var(--to);font-size:1rem">'+(topT?topT[0]+' · '+topT[1]:'—')+'</div></div>';
+}
+
+function getDataMap(){
+  if(mode==='from') return fromMap;
+  if(mode==='to')   return toMap;
+  const m={};
+  Object.keys({...fromMap,...toMap}).forEach(s=>{ m[s]=(fromMap[s]||0)+(toMap[s]||0); });
+  return m;
+}
+
+function getColor(){ return mode==='from'?'#4f8ef7':mode==='to'?'#f74f7a':'#a855f7'; }
+
+function interpolateColor(t, hex){
+  const r=parseInt(hex.slice(1,3),16), g=parseInt(hex.slice(3,5),16), b=parseInt(hex.slice(5,7),16);
+  const bg=[12,14,20];
+  return 'rgb('+Math.round(bg[0]+(r-bg[0])*t)+','+Math.round(bg[1]+(g-bg[1])*t)+','+Math.round(bg[2]+(b-bg[2])*t)+')';
+}
+
+function loadMap(){
+  // Fetch US TopoJSON
+  fetch('https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json')
+    .then(r=>r.json())
+    .then(us=>{
+      usGeo = us;
+      renderMap();
+    })
+    .catch(()=>{ alert('No se pudo cargar el mapa. Verifica tu conexión a internet.'); });
+}
+
+function renderMap(){
+  const container = document.getElementById('map-container');
+  container.innerHTML='';
+  const W=container.offsetWidth||800, H=Math.round(W*0.62);
+
+  const projection = d3.geoAlbersUsa().fitSize([W,H], topojson.feature(usGeo, usGeo.objects.states));
+  const path = d3.geoPath().projection(projection);
+  const states = topojson.feature(usGeo, usGeo.objects.states).features;
+
+  // State FIPS → abbreviation map
+  const FIPS={'01':'AL','02':'AK','04':'AZ','05':'AR','06':'CA','08':'CO','09':'CT','10':'DE','12':'FL','13':'GA','15':'HI','16':'ID','17':'IL','18':'IN','19':'IA','20':'KS','21':'KY','22':'LA','23':'ME','24':'MD','25':'MA','26':'MI','27':'MN','28':'MS','29':'MO','30':'MT','31':'NE','32':'NV','33':'NH','34':'NJ','35':'NM','36':'NY','37':'NC','38':'ND','39':'OH','40':'OK','41':'OR','42':'PA','44':'RI','45':'SC','46':'SD','47':'TN','48':'TX','49':'UT','50':'VT','51':'VA','53':'WA','54':'WV','55':'WI','56':'WY','11':'DC'};
+
+  const dataMap = getDataMap();
+  const maxV = Math.max(...Object.values(dataMap),1);
+  const col = getColor();
+
+  const svg = d3.select('#map-container').append('svg')
+    .attr('viewBox','0 0 '+W+' '+H)
+    .attr('width',W).attr('height',H);
+
+  // Draw states
+  states.forEach(feature=>{
+    const fips = feature.id.toString().padStart(2,'0');
+    const code = FIPS[fips];
+    if(!code) return;
+    const v = dataMap[code]||0;
+    const t = v>0 ? 0.18+(v/maxV)*0.82 : 0;
+    const fill = v>0 ? interpolateColor(t, col) : '#1e2030';
+    const centroid = path.centroid(feature);
+
+    svg.append('path')
+      .datum(feature)
+      .attr('class','state')
+      .attr('d',path)
+      .attr('fill',fill)
+      .attr('data-code',code)
+      .on('mousemove',function(event){
+        const f=fromMap[code]||0, to=toMap[code]||0;
+        const tip=document.getElementById('tip');
+        tip.style.display='block';
+        tip.style.left=(event.clientX+14)+'px';
+        tip.style.top=(event.clientY-10)+'px';
+        tip.innerHTML=
+          '<div class="tip-name">'+(STATE_NAMES[code]||code)+' ('+code+')</div>'+
+          (f?'<div class="tip-row"><span>📤 From</span><span class="tip-val" style="color:var(--from)">'+f+'</span></div>':'')+
+          (to?'<div class="tip-row"><span>📥 To</span><span class="tip-val" style="color:var(--to)">'+to+'</span></div>':'')+
+          (f&&to?'<div class="tip-row"><span>Total</span><span class="tip-val" style="color:var(--both)">'+(f+to)+'</span></div>':'');
+      })
+      .on('mouseleave',()=>{ document.getElementById('tip').style.display='none'; });
+
+    // State code label
+    if(centroid && !isNaN(centroid[0])){
+      svg.append('text')
+        .attr('class','state-label')
+        .attr('x',centroid[0])
+        .attr('y',centroid[1])
+        .attr('text-anchor','middle')
+        .attr('dominant-baseline','middle')
+        .text(code);
+
+
+    }
+  });
+
+  // State borders
+  svg.append('path')
+    .datum(topojson.mesh(usGeo, usGeo.objects.states, (a,b)=>a!==b))
+    .attr('fill','none').attr('stroke','#0c0e14').attr('stroke-width',0.8)
+    .attr('d',path);
+
+  // Scale bar
+  document.getElementById('scale-bar').style.display='flex';
+  document.getElementById('scale-max').textContent=maxV;
+  document.getElementById('scale-grad').style.background=
+    'linear-gradient(90deg,'+interpolateColor(0.1,col)+','+interpolateColor(1,col)+')';
+
+  buildRanking(dataMap, col);
+}
+
+function setMode(m, btn){
+  mode=m;
+  document.querySelectorAll('.tog').forEach(b=>b.className='tog');
+  if(btn) btn.className='tog a'+m[0];
+  const titles={from:'Origins by State',to:'Destinations by State',both:'From & To Combined'};
+  document.getElementById('map-title').textContent=titles[m];
+  document.getElementById('rank-title').textContent='Top States — '+m.charAt(0).toUpperCase()+m.slice(1);
+  if(usGeo) renderMap();
+}
+
+function buildRanking(dataMap, col){
+  const sorted=Object.entries(dataMap).sort((a,b)=>b[1]-a[1]).slice(0,15);
+  const maxV=sorted.length?sorted[0][1]:1;
+  document.getElementById('rank-list').innerHTML=sorted.map(([code,v],i)=>
+    '<div class="rrow">'+
+      '<span class="rn">'+(i+1)+'</span>'+
+      '<span class="rs">'+(STATE_NAMES[code]||code)+'</span>'+
+      '<div class="rb"><div class="rbf" style="width:'+(v/maxV*100).toFixed(0)+'%;background:'+col+'"></div></div>'+
+      '<span class="rv" style="color:'+col+'">'+v+'</span>'+
+    '</div>'
+  ).join('');
+}
+
+function fmtMoney(n){ if(!n) return '—'; return '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+function filterTable(){
+  const q=(document.getElementById('tbl-search')?.value||'').toLowerCase();
+  filteredRows = q
+    ? allRows.filter(r=>
+        r.broker.toLowerCase().includes(q)||
+        r.owner.toLowerCase().includes(q)||
+        r.fromState.toLowerCase().includes(q)||
+        r.toState.toLowerCase().includes(q)||
+        r.fromFull.toLowerCase().includes(q)||
+        r.toFull.toLowerCase().includes(q))
+    : [...allRows];
+  renderTable();
+}
+
+function sortTable(field){
+  if(tblSortField===field) tblSortDir*=-1;
+  else { tblSortField=field; tblSortDir=field==='broker'||field==='owner'?1:-1; }
+  renderTable();
+}
+
+function renderTable(){
+  const sorted=[...filteredRows].sort((a,b)=>{
+    const va=a[tblSortField], vb=b[tblSortField];
+    if(typeof va==='string') return va.localeCompare(vb)*tblSortDir;
+    return (vb-va)*tblSortDir*-1;
+  });
+  const el=document.getElementById('tbl-count');
+  if(el) el.textContent=sorted.length+' of '+allRows.length+' records';
+  const tbody=document.getElementById('ship-tbody');
+  if(!tbody) return;
+  if(!sorted.length){
+    tbody.innerHTML='<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--muted)">No records</td></tr>';
+    return;
+  }
+  tbody.innerHTML=sorted.map((r,i)=>
+    '<tr class="trow">'+
+      '<td style="padding:8px 12px;color:var(--text)">'+r.broker+'</td>'+
+      '<td style="padding:8px 12px;color:var(--text)">'+r.owner+'</td>'+
+      '<td style="padding:8px 12px"><span style="color:var(--from);font-size:0.72rem">'+r.fromState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.fromFull+'</span></td>'+
+      '<td style="padding:8px 12px"><span style="color:var(--to);font-size:0.72rem">'+r.toState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.toFull+'</span></td>'+
+      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rate)+'</td>'+
+      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rpm)+'</td>'+
+      '<td style="padding:8px 12px;text-align:center;font-family:monospace;color:var(--muted);font-size:0.7rem">'+r.loadDate+'</td>'+
+    '</tr>'
+  ).join('');
+}
+
+function filterTruckTable(){
+  const q=(document.getElementById('truck-search')?.value||'').toLowerCase();
+  filteredTrucks = q ? truckRows.filter(r=>r.truck.toLowerCase().includes(q)) : [...truckRows];
+  renderTruckTable();
+}
+
+function sortTruck(field){
+  if(truckSortField===field) truckSortDir*=-1;
+  else { truckSortField=field; truckSortDir=field==='truck'?1:-1; }
+  renderTruckTable();
+}
+
+function renderTruckTable(){
+  const sorted=[...filteredTrucks].sort((a,b)=>{
+    const va=a[truckSortField], vb=b[truckSortField];
+    if(typeof va==='string') return va.localeCompare(vb)*truckSortDir;
+    return (vb-va)*truckSortDir*-1;
+  });
+  const el=document.getElementById('truck-count');
+  if(el) el.textContent=sorted.length+' trucks';
+  const tbody=document.getElementById('truck-tbody');
+  if(!tbody) return;
+  if(!sorted.length){
+    tbody.innerHTML='<tr><td colspan="5" style="text-align:center;padding:32px;color:var(--muted)">No truck data</td></tr>';
+    return;
+  }
+  const maxRpm=Math.max(...sorted.map(r=>r.rpm),0.01);
+  tbody.innerHTML=sorted.map((r,i)=>{
+    const rpmColor=r.rpm>=maxRpm*0.75?'#68d391':r.rpm>=maxRpm*0.4?'#f6ad55':'#fc8181';
+    const rpmPct=(r.rpm/maxRpm*100).toFixed(0);
+    const safeTruck = encodeURIComponent(r.truck);
+    return '<tr class="trow" onclick="openTruckDrill(decodeURIComponent(\'' + safeTruck + '\'))" style="cursor:pointer">'+
+      '<td style="padding:8px 12px;font-weight:500;color:var(--text)">'+r.truck+'</td>'+
+      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+Math.round(r.totalMiles).toLocaleString()+'</td>'+
+      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--from)">'+fmtMoney(r.brate)+'</td>'+
+      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+Math.round(r.activeDays)+'</td>'+
+      '<td style="padding:8px 12px;text-align:center;font-family:monospace;color:var(--muted);font-size:0.7rem">'+r.loadDate+'</td>'+
+      '<td style="padding:8px 12px;text-align:right;">'+
+        '<div style="display:flex;align-items:center;gap:8px;justify-content:flex-end;">'+
+          '<div style="width:60px;background:#252838;border-radius:3px;height:5px;overflow:hidden;">'+
+            '<div style="width:'+rpmPct+'%;background:'+rpmColor+';height:100%;border-radius:3px;"></div>'+
+          '</div>'+
+          '<span style="font-family:monospace;color:'+rpmColor+';font-weight:500;min-width:45px;text-align:right">'+r.rpm.toFixed(6)+'</span>'+
+        '</div>'+
+      '</td>'+
+    '</tr>';
+  }).join('');
+}
+
+// ── Truck drill-down ─────────────────────────────────────────
+let currentDrillRows = [], drillSort = 'rate', drillDir = -1;
+
+function openTruckDrill(truckName){
+  currentDrillRows = allRows.filter(r => r.truck === truckName);
+  document.getElementById('drill-truck-name').textContent = truckName;
+  const total = currentDrillRows.reduce((s,r)=>s+r.rate, 0);
+  const routes = new Set(currentDrillRows.map(r=>r.fromState+'→'+r.toState)).size;
+  document.getElementById('drill-truck-meta').textContent =
+    currentDrillRows.length + ' loads · ' + routes + ' routes · Total Rate: ' + fmtMoney(total);
+  document.getElementById('drill-search').value = '';
+  document.getElementById('truck-drill').style.display = 'block';
+  filterDrill();
+  setTimeout(()=>document.getElementById('truck-drill').scrollIntoView({behavior:'smooth',block:'start'}),50);
+}
+
+function filterDrill(){
+  const q = (document.getElementById('drill-search')?.value||'').toLowerCase();
+  let rows = q
+    ? currentDrillRows.filter(r=>
+        r.fromState.toLowerCase().includes(q)||
+        r.toState.toLowerCase().includes(q)||
+        r.fromFull.toLowerCase().includes(q)||
+        r.toFull.toLowerCase().includes(q)||
+        (r.broker||'').toLowerCase().includes(q))
+    : [...currentDrillRows];
+  rows.sort((a,b)=>{
+    const va=a[drillSort], vb=b[drillSort];
+    if(typeof va==='string') return va.localeCompare(vb)*drillDir;
+    return (vb-va)*drillDir*-1;
+  });
+  const tbody = document.getElementById('drill-tbody');
+  if(!tbody) return;
+  if(!rows.length){
+    tbody.innerHTML='<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--muted)">No records</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(r=>
+    '<tr class="trow">'+
+      '<td style="padding:8px 12px;"><span style="color:var(--from);font-family:monospace;font-size:0.72rem">'+r.fromState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.fromFull+'</span></td>'+
+      '<td style="padding:8px 12px;"><span style="color:var(--to);font-family:monospace;font-size:0.72rem">'+r.toState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.toFull+'</span></td>'+
+      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rate)+'</td>'+
+      '<td style="padding:8px 12px;text-align:center;font-family:monospace;color:var(--muted);font-size:0.7rem">'+r.loadDate+'</td>'+
+      '<td style="padding:8px 12px;color:var(--muted);font-size:0.72rem">'+r.broker+'</td>'+
+    '</tr>'
+  ).join('');
+}
+
+function sortDrill(field){
+  if(drillSort===field) drillDir*=-1;
+  else { drillSort=field; drillDir=field==='fromState'||field==='toState'||field==='broker'?1:-1; }
+  filterDrill();
+}
+
+function closeTruckDrill(){
+  document.getElementById('truck-drill').style.display='none';
+}
+</script>
+</body>
+</html>
