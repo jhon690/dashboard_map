@@ -58,6 +58,7 @@ header{display:flex;justify-content:space-between;align-items:center;padding:18p
 
 /* State paths */
 .state{stroke:#0c0e14;stroke-width:0.8;transition:fill 0.3s,opacity 0.2s;cursor:pointer;}
+.state.selected{stroke:#fff !important;stroke-width:2 !important;}
 .state:hover{opacity:0.75;stroke-width:1.5;stroke:#fff;}
 .state-label{font-size:9px;fill:rgba(255,255,255,0.85);pointer-events:none;font-family:'DM Sans',sans-serif;font-weight:500;}
 .state-count{display:none;}
@@ -120,6 +121,24 @@ header{display:flex;justify-content:space-between;align-items:center;padding:18p
     <button class="tog af" onclick="setMode('from',this)">📤 From</button>
     <button class="tog" onclick="setMode('to',this)">📥 To</button>
     <button class="tog" onclick="setMode('both',this)">⇄ Both</button>
+    <select id="filter-year" onchange="applyDateFilter()" style="background:#1a1d2a;border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:0.72rem;font-family:monospace;outline:none;">
+      <option value="">Todos los años</option>
+    </select>
+    <select id="filter-month" onchange="applyDateFilter()" style="background:#1a1d2a;border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:0.72rem;font-family:monospace;outline:none;">
+      <option value="">Todos los meses</option>
+      <option value="01">Enero</option>
+      <option value="02">Febrero</option>
+      <option value="03">Marzo</option>
+      <option value="04">Abril</option>
+      <option value="05">Mayo</option>
+      <option value="06">Junio</option>
+      <option value="07">Julio</option>
+      <option value="08">Agosto</option>
+      <option value="09">Septiembre</option>
+      <option value="10">Octubre</option>
+      <option value="11">Noviembre</option>
+      <option value="12">Diciembre</option>
+    </select>
     <span id="file-tag"></span>
   </div>
   <div class="layout">
@@ -138,81 +157,27 @@ header{display:flex;justify-content:space-between;align-items:center;padding:18p
     </div>
   </div>
 
-  <!-- Tabla de envíos -->
-  <div style="margin-top:16px;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;">
-    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap;gap:8px;">
-      <h3 style="font-size:0.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;font-family:monospace;">Shipment Records</h3>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <input type="text" id="tbl-search" placeholder="Broker, Owner, State..." oninput="filterTable()"
-          style="background:#252838;border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:0.72rem;font-family:monospace;width:200px;outline:none;"/>
-        <span id="tbl-count" style="font-size:0.68rem;color:var(--muted);font-family:monospace;"></span>
-      </div>
-    </div>
-    <div style="overflow-x:auto;max-height:380px;overflow-y:auto;">
-      <table id="ship-table" style="width:100%;border-collapse:collapse;font-size:0.74rem;">
-        <thead>
-          <tr style="border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--card);">
-            <th onclick="sortTable('broker')"    style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;">Broker ↕</th>
-            <th onclick="sortTable('owner')"     style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;">Truck Owner ↕</th>
-            <th onclick="sortTable('fromState')" style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;">From ↕</th>
-            <th onclick="sortTable('toState')"   style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;">To ↕</th>
-            <th onclick="sortTable('rate')"      style="padding:9px 12px;text-align:right;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;">Rate ↕</th>
-            <th onclick="sortTable('rpm')"       style="padding:9px 12px;text-align:right;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;">RPM ↕</th>
-          </tr>
-        </thead>
-        <tbody id="ship-tbody"></tbody>
-      </table>
-    </div>
-    <!-- Tabla Truck Performance -->
-  <div style="margin-top:16px;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;" id="truck-card" style="display:none">
-    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap;gap:8px;">
-<h3 style="font-size:0.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;font-family:monospace;">🚛 Truck Performance</h3>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <input type="text" id="truck-search" placeholder="Search truck..." oninput="filterTruckTable()"
-          style="background:#252838;border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:0.72rem;font-family:monospace;width:180px;outline:none;"/>
-        <span id="truck-count" style="font-size:0.68rem;color:var(--muted);font-family:monospace;"></span>
-      </div>
-    </div>
-    <div style="overflow-x:auto;max-height:380px;overflow-y:auto;">
-      <table style="width:100%;border-collapse:collapse;font-size:0.74rem;">
-        <thead>
-          <tr style="border-bottom:1px solid var(--border);background:var(--card);">
-            <th onclick="sortTruck('truck')"      style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:var(--card)">Truck ↕</th>
-            <th onclick="sortTruck('totalMiles')" style="padding:9px 12px;text-align:right;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:var(--card)">Total Miles ↕</th>
-            <th onclick="sortTruck('brate')"      style="padding:9px 12px;text-align:right;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:var(--card)">BRate ↕</th>
-            <th onclick="sortTruck('activeDays')" style="padding:9px 12px;text-align:right;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:var(--card)">Active Days ↕</th>
-            <th onclick="sortTruck('loadDate')"   style="padding:9px 12px;text-align:center;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:var(--card)">Load Date ↕</th>
-            <th onclick="sortTruck('rpm')"        style="padding:9px 12px;text-align:right;color:#a855f7;font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:var(--card)">BRate/Mile ↕</th>
-          </tr>
-        </thead>
-        <tbody id="truck-tbody"></tbody>
-      </table>
-    </div>
-  <!-- Truck drill-down panel -->
-  <div id="truck-drill" style="display:none;margin-top:14px;background:#1a1d2a;border:1px solid #3a2d6a;border-radius:10px;overflow:hidden;">
-    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#1e1a30;border-bottom:1px solid #3a2d6a;flex-wrap:wrap;gap:8px;">
+  <!-- Panel detalle por estado -->
+  <div id="state-panel" style="display:none;margin-top:14px;background:#1a1d2a;border:1px solid var(--border);border-radius:10px;overflow:hidden;">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:#13151f;border-bottom:1px solid var(--border);flex-wrap:wrap;gap:8px;">
       <div>
-        <div id="drill-truck-name" style="font-size:0.9rem;font-weight:600;color:var(--text);">—</div>
-        <div id="drill-truck-meta" style="font-size:0.68rem;color:#a855f7;font-family:monospace;margin-top:2px;">—</div>
+        <div id="state-panel-title" style="font-size:0.92rem;font-weight:600;color:var(--text);">—</div>
+        <div id="state-panel-meta"  style="font-size:0.68rem;color:var(--muted);font-family:monospace;margin-top:2px;">—</div>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <input type="text" id="drill-search" placeholder="From, To, Route..." oninput="filterDrill()"
-          style="background:#252838;border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:0.72rem;font-family:monospace;width:180px;outline:none;"/>
-        <button onclick="closeTruckDrill()" style="background:#252838;border:1px solid var(--border);color:var(--muted);padding:5px 12px;border-radius:6px;font-size:0.72rem;cursor:pointer;font-family:monospace;">✕ Cerrar</button>
-      </div>
+      <button onclick="closeStatePanel()" style="background:#252838;border:1px solid var(--border);color:var(--muted);padding:5px 14px;border-radius:6px;font-size:0.72rem;cursor:pointer;font-family:monospace;">✕ Cerrar</button>
     </div>
-    <div style="overflow-x:auto;max-height:360px;overflow-y:auto;">
+    <div style="overflow-x:auto;max-height:400px;overflow-y:auto;">
       <table style="width:100%;border-collapse:collapse;font-size:0.74rem;">
         <thead>
           <tr style="border-bottom:1px solid var(--border);background:#1a1d2a;">
-            <th onclick="sortDrill('fromState')" style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">From ↕</th>
-            <th onclick="sortDrill('toState')"   style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">To ↕</th>
-            <th onclick="sortDrill('rate')"      style="padding:9px 12px;text-align:right;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">Rate ↕</th>
-            <th onclick="sortDrill('loadDate')"  style="padding:9px 12px;text-align:center;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">Load Date ↕</th>
-            <th onclick="sortDrill('broker')"    style="padding:9px 12px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">Broker ↕</th>
+            <th onclick="sortStateTable('from')" style="padding:9px 14px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">From ↕</th>
+            <th onclick="sortStateTable('to')"   style="padding:9px 14px;text-align:left;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">To ↕</th>
+            <th onclick="sortStateTable('rate')" style="padding:9px 14px;text-align:right;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">Rate ↕</th>
+            <th onclick="sortStateTable('rpm')"  style="padding:9px 14px;text-align:right;color:#a855f7;font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">RPM ↕</th>
+            <th onclick="sortStateTable('date')" style="padding:9px 14px;text-align:center;color:var(--muted);font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;white-space:nowrap;font-family:monospace;position:sticky;top:0;background:#1a1d2a;">Fecha ↕</th>
           </tr>
         </thead>
-        <tbody id="drill-tbody"></tbody>
+        <tbody id="state-tbody"></tbody>
       </table>
     </div>
   </div>
@@ -222,156 +187,34 @@ header{display:flex;justify-content:space-between;align-items:center;padding:18p
 <script>
 
 
-function fmtMoney(n){ if(!n) return '—'; return '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 
-function filterTable(){
-  const q=(document.getElementById('tbl-search')?.value||'').toLowerCase();
-  filteredRows = q
-    ? allRows.filter(r=>
-        r.broker.toLowerCase().includes(q)||
-        r.owner.toLowerCase().includes(q)||
-        r.fromState.toLowerCase().includes(q)||
-        r.toState.toLowerCase().includes(q)||
-        r.fromFull.toLowerCase().includes(q)||
-        r.toFull.toLowerCase().includes(q))
-    : [...allRows];
-  renderTable();
-}
 
-function sortTable(field){
-  if(tblSortField===field) tblSortDir*=-1;
-  else { tblSortField=field; tblSortDir=field==='broker'||field==='owner'?1:-1; }
-  renderTable();
-}
 
-function renderTable(){
-  const sorted=[...filteredRows].sort((a,b)=>{
-    const va=a[tblSortField], vb=b[tblSortField];
-    if(typeof va==='string') return va.localeCompare(vb)*tblSortDir;
-    return (vb-va)*tblSortDir*-1;
-  });
-  const el=document.getElementById('tbl-count');
-  if(el) el.textContent=sorted.length+' of '+allRows.length+' records';
-  const tbody=document.getElementById('ship-tbody');
-  if(!tbody) return;
-  if(!sorted.length){
-    tbody.innerHTML='<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--muted)">No records</td></tr>';
-    return;
-  }
-  tbody.innerHTML=sorted.map((r,i)=>
-    '<tr class="trow">'+
-      '<td style="padding:8px 12px;color:var(--text)">'+r.broker+'</td>'+
-      '<td style="padding:8px 12px;color:var(--text)">'+r.owner+'</td>'+
-      '<td style="padding:8px 12px"><span style="color:var(--from);font-size:0.72rem">'+r.fromState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.fromFull+'</span></td>'+
-      '<td style="padding:8px 12px"><span style="color:var(--to);font-size:0.72rem">'+r.toState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.toFull+'</span></td>'+
-      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rate)+'</td>'+
-      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rpm)+'</td>'+
-      '<td style="padding:8px 12px;text-align:center;font-family:monospace;color:var(--muted);font-size:0.7rem">'+r.loadDate+'</td>'+
-    '</tr>'
-  ).join('');
-}
-function fmtMoney(n){ if(!n) return '—'; return '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 
-function filterTable(){
-  const q=(document.getElementById('tbl-search')?.value||'').toLowerCase();
-  filteredRows = q
-    ? allRows.filter(r=>
-        r.broker.toLowerCase().includes(q)||
-        r.owner.toLowerCase().includes(q)||
-        r.fromState.toLowerCase().includes(q)||
-        r.toState.toLowerCase().includes(q)||
-        r.fromFull.toLowerCase().includes(q)||
-        r.toFull.toLowerCase().includes(q))
-    : [...allRows];
-  renderTable();
-}
 
-function sortTable(field){
-  if(tblSortField===field) tblSortDir*=-1;
-  else { tblSortField=field; tblSortDir=field==='broker'||field==='owner'?1:-1; }
-  renderTable();
-}
 
-function renderTable(){
-  const sorted=[...filteredRows].sort((a,b)=>{
-    const va=a[tblSortField], vb=b[tblSortField];
-    if(typeof va==='string') return va.localeCompare(vb)*tblSortDir;
-    return (vb-va)*tblSortDir*-1;
-  });
-  const el=document.getElementById('tbl-count');
-  if(el) el.textContent=sorted.length+' of '+allRows.length+' records';
-  const tbody=document.getElementById('ship-tbody');
-  if(!tbody) return;
-  if(!sorted.length){
-    tbody.innerHTML='<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--muted)">No records</td></tr>';
-    return;
-  }
-  tbody.innerHTML=sorted.map((r,i)=>
-    '<tr class="trow">'+
-      '<td style="padding:8px 12px;color:var(--text)">'+r.broker+'</td>'+
-      '<td style="padding:8px 12px;color:var(--text)">'+r.owner+'</td>'+
-      '<td style="padding:8px 12px"><span style="color:var(--from);font-size:0.72rem">'+r.fromState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.fromFull+'</span></td>'+
-      '<td style="padding:8px 12px"><span style="color:var(--to);font-size:0.72rem">'+r.toState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.toFull+'</span></td>'+
-      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rate)+'</td>'+
-      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rpm)+'</td>'+
-      '<td style="padding:8px 12px;text-align:center;font-family:monospace;color:var(--muted);font-size:0.7rem">'+r.loadDate+'</td>'+
-    '</tr>'
-  ).join('');
-}
-function fmtMoney(n){ if(!n) return '—'; return '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 
-function filterTable(){
-  const q=(document.getElementById('tbl-search')?.value||'').toLowerCase();
-  filteredRows = q
-    ? allRows.filter(r=>
-        r.broker.toLowerCase().includes(q)||
-        r.owner.toLowerCase().includes(q)||
-        r.fromState.toLowerCase().includes(q)||
-        r.toState.toLowerCase().includes(q)||
-        r.fromFull.toLowerCase().includes(q)||
-        r.toFull.toLowerCase().includes(q))
-    : [...allRows];
-  renderTable();
-}
 
-function sortTable(field){
-  if(tblSortField===field) tblSortDir*=-1;
-  else { tblSortField=field; tblSortDir=field==='broker'||field==='owner'?1:-1; }
-  renderTable();
-}
 
-function renderTable(){
-  const sorted=[...filteredRows].sort((a,b)=>{
-    const va=a[tblSortField], vb=b[tblSortField];
-    if(typeof va==='string') return va.localeCompare(vb)*tblSortDir;
-    return (vb-va)*tblSortDir*-1;
-  });
-  const el=document.getElementById('tbl-count');
-  if(el) el.textContent=sorted.length+' of '+allRows.length+' records';
-  const tbody=document.getElementById('ship-tbody');
-  if(!tbody) return;
-  if(!sorted.length){
-    tbody.innerHTML='<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--muted)">No records</td></tr>';
-    return;
-  }
-  tbody.innerHTML=sorted.map((r,i)=>
-    '<tr class="trow">'+
-      '<td style="padding:8px 12px;color:var(--text)">'+r.broker+'</td>'+
-      '<td style="padding:8px 12px;color:var(--text)">'+r.owner+'</td>'+
-      '<td style="padding:8px 12px"><span style="color:var(--from);font-size:0.72rem">'+r.fromState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.fromFull+'</span></td>'+
-      '<td style="padding:8px 12px"><span style="color:var(--to);font-size:0.72rem">'+r.toState+'</span> <span style="color:var(--muted);font-size:0.68rem">'+r.toFull+'</span></td>'+
-      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rate)+'</td>'+
-      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rpm)+'</td>'+
-      '<td style="padding:8px 12px;text-align:center;font-family:monospace;color:var(--muted);font-size:0.7rem">'+r.loadDate+'</td>'+
-    '</tr>'
-  ).join('');
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 const STATE_NAMES={AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming',DC:'D.C.'};
 
 let fromMap={}, toMap={}, mode='from', usGeo=null;
 let allRows=[], filteredRows=[], tblSortField='rate', tblSortDir=-1;
-let truckRows=[], filteredTrucks=[], truckSortField='brate', truckSortDir=-1;
 
 function parseLoadDate(val){
   if(!val) return '—';
@@ -403,6 +246,8 @@ function extractState(str){
 function handleFile(file){
   if(!file) return;
   document.getElementById('file-tag').textContent = file.name;
+  allRowsFiltered = [];
+  filteredFromMap = {}; filteredToMap = {};
   const reader = new FileReader();
   reader.onload = e => {
     const wb = XLSX.read(e.target.result,{type:'array'});
@@ -413,15 +258,12 @@ function handleFile(file){
     const tc = cols.find(c=>c.toLowerCase().includes('to'));
     fromMap={}; toMap={}; allRows=[];
     // Detectar columnas broker, owner, rate, rpm
+    const truckC = cols.find(c=>c==='Truck');
     const bc = cols.find(c=>c.toLowerCase().includes('broker'));
     const oc = cols.find(c=>c.toLowerCase().includes('owner')||c.toLowerCase().includes('truck'));
     const rc = cols.find(c=>c.toLowerCase().includes('rate')&&!c.toLowerCase().includes('rpm')&&!c.toLowerCase().includes('brate'));
     const rpmC = cols.find(c=>c.toLowerCase().includes('rpm'));
     // Columnas exactas proporcionadas por el usuario
-    const truckC = cols.find(c=>c==='Truck');
-    const milesC = cols.find(c=>c==='Total Miles');
-    const brateC = cols.find(c=>c==='BRate');
-    const daysC  = cols.find(c=>c==='Active Days');
     const dateC  = cols.find(c=>c==='Load Date');
     rows.forEach(r=>{
       const f=extractState((r[fc]||'').toString());
@@ -429,7 +271,7 @@ function handleFile(file){
       if(f) fromMap[f]=(fromMap[f]||0)+1;
       if(t) toMap[t]=(toMap[t]||0)+1;
       allRows.push({
-        truck:     (r[truckC]||'').toString().trim()||'—',
+        truck:     (truckC ? (r[truckC]||'') : '').toString().trim()||'—',
         broker:    (r[bc]||'').toString().trim()||'—',
         owner:     (r[oc]||'').toString().trim()||'—',
         fromFull:  (r[fc]||'').toString().trim(),
@@ -442,41 +284,10 @@ function handleFile(file){
       });
     });
     filteredRows=[...allRows];
-    renderTable();
-    // Procesar truck data si existen esas columnas
-    if(truckC||milesC||brateC){
-      const truckMap={};
-      rows.forEach(r=>{
-        const truck=(r[truckC]||'').toString().trim()||'—';
-        if(!truckMap[truck]) truckMap[truck]={truck,totalMiles:0,brate:0,activeDays:0,dates:new Set()};
-        const parseFlex = v => {
-          if(typeof v === 'number') return v;
-          const s = (v||'0').toString().replace(/[$]/g,'').trim();
-          // Formato europeo: 2.325,41 → 2325.41 | Formato US: 2,325.41 → 2325.41
-          const clean = s.includes(',') && s.includes('.')
-            ? (s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g,'').replace(',','.') : s.replace(/,/g,''))
-            : s.replace(/,/g,'');
-          return parseFloat(clean)||0;
-        };
-        truckMap[truck].totalMiles += parseFlex(r[milesC]);
-        truckMap[truck].brate      += parseFlex(r[brateC]);
-        truckMap[truck].activeDays += parseFlex(r[daysC]);
-        const ld = parseLoadDate(r[dateC]);
-        if(ld && ld!=='—') truckMap[truck].dates.add(ld);
-      });
-      truckRows = Object.values(truckMap).map(t=>({
-        truck: t.truck,
-        totalMiles: t.totalMiles,
-        brate: t.brate,
-        activeDays: t.activeDays,
-        loadDate: [...t.dates].sort().join(', ') || '—',
-        rpm: t.totalMiles>0 ? t.brate/t.totalMiles : 0
-      }));
-      filteredTrucks=[...truckRows];
-      renderTruckTable();
-      document.getElementById('truck-card').style.display='block';
-
-    }
+    allRowsFiltered=[...allRows];
+    filteredFromMap={...fromMap}; filteredToMap={...toMap};
+    buildYearFilter();
+    
     buildKPIs(rows.length);
     document.getElementById('upload-wrap').style.display='none';
     document.getElementById('app').classList.add('show');
@@ -498,10 +309,14 @@ function buildKPIs(total){
 }
 
 function getDataMap(){
-  if(mode==='from') return fromMap;
-  if(mode==='to')   return toMap;
+  const hasFilter = (document.getElementById('filter-year')?.value||'') ||
+                    (document.getElementById('filter-month')?.value||'');
+  const fm = hasFilter ? filteredFromMap : fromMap;
+  const tm = hasFilter ? filteredToMap   : toMap;
+  if(mode==='from') return fm;
+  if(mode==='to')   return tm;
   const m={};
-  Object.keys({...fromMap,...toMap}).forEach(s=>{ m[s]=(fromMap[s]||0)+(toMap[s]||0); });
+  Object.keys({...fm,...tm}).forEach(s=>{ m[s]=(fm[s]||0)+(tm[s]||0); });
   return m;
 }
 
@@ -572,7 +387,8 @@ function renderMap(){
           (to?'<div class="tip-row"><span>📥 To</span><span class="tip-val" style="color:var(--to)">'+to+'</span></div>':'')+
           (f&&to?'<div class="tip-row"><span>Total</span><span class="tip-val" style="color:var(--both)">'+(f+to)+'</span></div>':'');
       })
-      .on('mouseleave',()=>{ document.getElementById('tip').style.display='none'; });
+      .on('mouseleave',()=>{ document.getElementById('tip').style.display='none'; })
+      .on('click',()=>{ openStatePanel(code); });
 
     // State code label
     if(centroid && !isNaN(centroid[0])){
@@ -675,70 +491,16 @@ function renderTable(){
   ).join('');
 }
 
-function filterTruckTable(){
-  const q=(document.getElementById('truck-search')?.value||'').toLowerCase();
-  filteredTrucks = q ? truckRows.filter(r=>r.truck.toLowerCase().includes(q)) : [...truckRows];
-  renderTruckTable();
-}
 
-function sortTruck(field){
-  if(truckSortField===field) truckSortDir*=-1;
-  else { truckSortField=field; truckSortDir=field==='truck'?1:-1; }
-  renderTruckTable();
-}
 
-function renderTruckTable(){
-  const sorted=[...filteredTrucks].sort((a,b)=>{
-    const va=a[truckSortField], vb=b[truckSortField];
-    if(typeof va==='string') return va.localeCompare(vb)*truckSortDir;
-    return (vb-va)*truckSortDir*-1;
-  });
-  const el=document.getElementById('truck-count');
-  if(el) el.textContent=sorted.length+' trucks';
-  const tbody=document.getElementById('truck-tbody');
-  if(!tbody) return;
-  if(!sorted.length){
-    tbody.innerHTML='<tr><td colspan="5" style="text-align:center;padding:32px;color:var(--muted)">No truck data</td></tr>';
-    return;
-  }
-  const maxRpm=Math.max(...sorted.map(r=>r.rpm),0.01);
-  tbody.innerHTML=sorted.map((r,i)=>{
-    const rpmColor=r.rpm>=maxRpm*0.75?'#68d391':r.rpm>=maxRpm*0.4?'#f6ad55':'#fc8181';
-    const rpmPct=(r.rpm/maxRpm*100).toFixed(0);
-    const safeTruck = encodeURIComponent(r.truck);
-    return '<tr class="trow" onclick="openTruckDrill(decodeURIComponent(\'' + safeTruck + '\'))" style="cursor:pointer">'+
-      '<td style="padding:8px 12px;font-weight:500;color:var(--text)">'+r.truck+'</td>'+
-      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+Math.round(r.totalMiles).toLocaleString()+'</td>'+
-      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--from)">'+fmtMoney(r.brate)+'</td>'+
-      '<td style="padding:8px 12px;text-align:right;font-family:monospace;color:var(--text)">'+Math.round(r.activeDays)+'</td>'+
-      '<td style="padding:8px 12px;text-align:center;font-family:monospace;color:var(--muted);font-size:0.7rem">'+r.loadDate+'</td>'+
-      '<td style="padding:8px 12px;text-align:right;">'+
-        '<div style="display:flex;align-items:center;gap:8px;justify-content:flex-end;">'+
-          '<div style="width:60px;background:#252838;border-radius:3px;height:5px;overflow:hidden;">'+
-            '<div style="width:'+rpmPct+'%;background:'+rpmColor+';height:100%;border-radius:3px;"></div>'+
-          '</div>'+
-          '<span style="font-family:monospace;color:'+rpmColor+';font-weight:500;min-width:45px;text-align:right">'+r.rpm.toFixed(6)+'</span>'+
-        '</div>'+
-      '</td>'+
-    '</tr>';
-  }).join('');
-}
+
+
+
 
 // ── Truck drill-down ─────────────────────────────────────────
 let currentDrillRows = [], drillSort = 'rate', drillDir = -1;
 
-function openTruckDrill(truckName){
-  currentDrillRows = allRows.filter(r => r.truck === truckName);
-  document.getElementById('drill-truck-name').textContent = truckName;
-  const total = currentDrillRows.reduce((s,r)=>s+r.rate, 0);
-  const routes = new Set(currentDrillRows.map(r=>r.fromState+'→'+r.toState)).size;
-  document.getElementById('drill-truck-meta').textContent =
-    currentDrillRows.length + ' loads · ' + routes + ' routes · Total Rate: ' + fmtMoney(total);
-  document.getElementById('drill-search').value = '';
-  document.getElementById('truck-drill').style.display = 'block';
-  filterDrill();
-  setTimeout(()=>document.getElementById('truck-drill').scrollIntoView({behavior:'smooth',block:'start'}),50);
-}
+
 
 function filterDrill(){
   const q = (document.getElementById('drill-search')?.value||'').toLowerCase();
@@ -778,8 +540,127 @@ function sortDrill(field){
   filterDrill();
 }
 
-function closeTruckDrill(){
-  document.getElementById('truck-drill').style.display='none';
+
+
+// ── Variables globales de filtro y estado ────────────────────
+let filteredFromMap = {}, filteredToMap = {};
+let allRowsFiltered = [];
+let stateSortField = 'rate', stateSortDir = -1;
+let currentStateCode = null;
+
+// ── Poblar filtro de años ─────────────────────────────────────
+function buildYearFilter(){
+  const years = new Set();
+  allRows.forEach(r => {
+    if(r.loadDate && r.loadDate !== '—'){
+      const yr = r.loadDate.split('/')[1];
+      if(yr) years.add(yr);
+    }
+  });
+  const sel = document.getElementById('filter-year');
+  if(!sel) return;
+  sel.innerHTML = '<option value="">Todos los años</option>';
+  [...years].sort().forEach(y => {
+    const o = document.createElement('option');
+    o.value = y; o.textContent = y;
+    sel.appendChild(o);
+  });
+}
+
+// ── Aplicar filtro de fecha y recalcular mapas ────────────────
+function applyDateFilter(){
+  const yr = document.getElementById('filter-year')?.value || '';
+  const mo = document.getElementById('filter-month')?.value || '';
+
+  allRowsFiltered = allRows.filter(r => {
+    if(!r.loadDate || r.loadDate === '—') return !yr && !mo;
+    const parts = r.loadDate.split('/');
+    const rMo = parts[0], rYr = parts[1];
+    if(yr && rYr !== yr) return false;
+    if(mo && rMo !== mo) return false;
+    return true;
+  });
+
+  // Reconstruir mapas
+  filteredFromMap = {}; filteredToMap = {};
+  allRowsFiltered.forEach(r => {
+    if(r.fromState && r.fromState !== '—') filteredFromMap[r.fromState] = (filteredFromMap[r.fromState]||0)+1;
+    if(r.toState   && r.toState   !== '—') filteredToMap[r.toState]   = (filteredToMap[r.toState]||0)+1;
+  });
+
+  renderMap();
+  if(currentStateCode) openStatePanel(currentStateCode);
+}
+
+// getDataMap extendido en la función principal
+
+// ── Abrir panel al click en estado ────────────────────────────
+function openStatePanel(stateCode){
+  currentStateCode = stateCode;
+  const hasFilter = (document.getElementById('filter-year')?.value||'') ||
+                    (document.getElementById('filter-month')?.value||'');
+  const base = hasFilter ? allRowsFiltered : allRows;
+
+  // Rutas que pasan por este estado (From O To)
+  const routes = base.filter(r => r.fromState === stateCode || r.toState === stateCode);
+
+  const totalRate = routes.reduce((s,r)=>s+r.rate,0);
+  const withRpm   = routes.filter(r=>r.rpm>0);
+  const avgRpm    = withRpm.length ? withRpm.reduce((s,r)=>s+r.rpm,0)/withRpm.length : 0;
+
+  const titleEl = document.getElementById('state-panel-title');
+  const metaEl  = document.getElementById('state-panel-meta');
+  const panelEl = document.getElementById('state-panel');
+  if(!titleEl || !metaEl || !panelEl) return;
+
+  titleEl.textContent = (STATE_NAMES[stateCode]||stateCode) + ' (' + stateCode + ')';
+  metaEl.textContent  = routes.length + ' rutas · Total Rate: ' + fmtMoney(totalRate) + ' · RPM Prom: $' + avgRpm.toFixed(4);
+
+  panelEl.style.display = 'block';
+  renderStateTable(routes);
+  setTimeout(()=>panelEl.scrollIntoView({behavior:'smooth',block:'start'}),50);
+}
+
+function renderStateTable(routes){
+  const sorted = [...routes].sort((a,b)=>{
+    const va = stateSortField==='from'?a.fromState:stateSortField==='to'?a.toState:stateSortField==='date'?a.loadDate:(a[stateSortField]||0);
+    const vb = stateSortField==='from'?b.fromState:stateSortField==='to'?b.toState:stateSortField==='date'?b.loadDate:(b[stateSortField]||0);
+    if(typeof va==='string') return va.localeCompare(vb)*stateSortDir;
+    return (vb-va)*stateSortDir*-1;
+  });
+
+  const tbody = document.getElementById('state-tbody');
+  if(!tbody) return;
+  if(!sorted.length){
+    tbody.innerHTML='<tr><td colspan="5" style="text-align:center;padding:28px;color:var(--muted)">Sin rutas para este estado</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = sorted.map(r => {
+    const rpmColor = r.rpm > 0 ? (r.rpm >= 3 ? '#68d391' : r.rpm >= 1.5 ? '#f6ad55' : '#fc8181') : 'var(--muted)';
+    return '<tr class="trow">'+
+      '<td style="padding:8px 14px"><span style="color:var(--from);font-family:monospace;font-size:0.72rem">'+r.fromState+'</span> <span style="color:var(--muted);font-size:0.67rem">'+r.fromFull+'</span></td>'+
+      '<td style="padding:8px 14px"><span style="color:var(--to);font-family:monospace;font-size:0.72rem">'+r.toState+'</span> <span style="color:var(--muted);font-size:0.67rem">'+r.toFull+'</span></td>'+
+      '<td style="padding:8px 14px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rate)+'</td>'+
+      '<td style="padding:8px 14px;text-align:right;font-family:monospace;color:'+rpmColor+';font-weight:500">$'+r.rpm.toFixed(4)+'</td>'+
+      '<td style="padding:8px 14px;text-align:center;font-family:monospace;color:var(--muted);font-size:0.7rem">'+r.loadDate+'</td>'+
+    '</tr>';
+  }).join('');
+}
+
+function sortStateTable(field){
+  if(stateSortField===field) stateSortDir*=-1;
+  else { stateSortField=field; stateSortDir=(field==='from'||field==='to'||field==='date')?1:-1; }
+  const hasFilter = (document.getElementById('filter-year')?.value||'') ||
+                    (document.getElementById('filter-month')?.value||'');
+  const base = hasFilter ? allRowsFiltered : allRows;
+  const routes = base.filter(r => r.fromState===currentStateCode || r.toState===currentStateCode);
+  renderStateTable(routes);
+}
+
+function closeStatePanel(){
+  document.getElementById('state-panel').style.display='none';
+  currentStateCode=null;
 }
 </script>
 </body>
