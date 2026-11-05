@@ -139,6 +139,9 @@ header{display:flex;justify-content:space-between;align-items:center;padding:18p
       <option value="11">Noviembre</option>
       <option value="12">Diciembre</option>
     </select>
+    <select id="filter-broker" onchange="applyDateFilter()" style="background:#1a1d2a;border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:0.72rem;font-family:monospace;outline:none;">
+      <option value="">Todos los brokers</option>
+    </select>
     <span id="file-tag"></span>
   </div>
   <div class="layout">
@@ -164,7 +167,14 @@ header{display:flex;justify-content:space-between;align-items:center;padding:18p
         <div id="state-panel-title" style="font-size:0.92rem;font-weight:600;color:var(--text);">—</div>
         <div id="state-panel-meta"  style="font-size:0.68rem;color:var(--muted);font-family:monospace;margin-top:2px;">—</div>
       </div>
-      <button onclick="closeStatePanel()" style="background:#252838;border:1px solid var(--border);color:var(--muted);padding:5px 14px;border-radius:6px;font-size:0.72rem;cursor:pointer;font-family:monospace;">✕ Cerrar</button>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <button id="panel-tog-from" onclick="setPanelMode('from')" style="padding:4px 11px;border-radius:5px;font-size:0.68rem;cursor:pointer;font-family:monospace;background:#1a2a4a;border:1px solid #4f8ef7;color:#4f8ef7;">📤 From</button>
+        <button id="panel-tog-to"   onclick="setPanelMode('to')"   style="padding:4px 11px;border-radius:5px;font-size:0.68rem;cursor:pointer;font-family:monospace;background:transparent;border:1px solid var(--border);color:var(--muted);">📥 To</button>
+        <button id="panel-tog-both" onclick="setPanelMode('both')" style="padding:4px 11px;border-radius:5px;font-size:0.68rem;cursor:pointer;font-family:monospace;background:transparent;border:1px solid var(--border);color:var(--muted);">⇄ Both</button>
+        <input id="panel-search" type="text" placeholder="Buscar ciudad, estado, broker..." oninput="filterStatePanel()"
+          style="background:#252838;border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:0.72rem;outline:none;min-width:200px;font-family:monospace;"/>
+        <button onclick="closeStatePanel()" style="background:#252838;border:1px solid var(--border);color:var(--muted);padding:5px 14px;border-radius:6px;font-size:0.72rem;cursor:pointer;font-family:monospace;">✕ Cerrar</button>
+      </div>
     </div>
     <div style="overflow-x:auto;max-height:400px;overflow-y:auto;">
       <table style="width:100%;border-collapse:collapse;font-size:0.74rem;">
@@ -261,7 +271,7 @@ function handleFile(file){
     const truckC = cols.find(c=>c==='Truck');
     const bc = cols.find(c=>c.toLowerCase().includes('broker'));
     const oc = cols.find(c=>c.toLowerCase().includes('owner')||c.toLowerCase().includes('truck'));
-    const rc = cols.find(c=>c.toLowerCase().includes('rate')&&!c.toLowerCase().includes('rpm')&&!c.toLowerCase().includes('brate'));
+    const rc = cols.find(c=>c==='BRate') || cols.find(c=>c.toLowerCase().includes('brate')) || cols.find(c=>c.toLowerCase().includes('rate')&&!c.toLowerCase().includes('rpm'));
     const rpmC = cols.find(c=>c.toLowerCase().includes('rpm'));
     // Columnas exactas proporcionadas por el usuario
     const dateC  = cols.find(c=>c==='Load Date');
@@ -310,7 +320,8 @@ function buildKPIs(total){
 
 function getDataMap(){
   const hasFilter = (document.getElementById('filter-year')?.value||'') ||
-                    (document.getElementById('filter-month')?.value||'');
+                    (document.getElementById('filter-month')?.value||'') ||
+                    (document.getElementById('filter-broker')?.value||'');
   const fm = hasFilter ? filteredFromMap : fromMap;
   const tm = hasFilter ? filteredToMap   : toMap;
   if(mode==='from') return fm;
@@ -565,6 +576,18 @@ function buildYearFilter(){
     o.value = y; o.textContent = y;
     sel.appendChild(o);
   });
+
+  // Populate broker filter
+  const brokers = [...new Set(allRows.map(r=>r.broker).filter(b=>b&&b!=='—'))].sort();
+  const bsel = document.getElementById('filter-broker');
+  if(bsel){
+    bsel.innerHTML = '<option value="">Todos los brokers</option>';
+    brokers.forEach(b => {
+      const o = document.createElement('option');
+      o.value = b; o.textContent = b;
+      bsel.appendChild(o);
+    });
+  }
 }
 
 // ── Aplicar filtro de fecha y recalcular mapas ────────────────
@@ -572,7 +595,10 @@ function applyDateFilter(){
   const yr = document.getElementById('filter-year')?.value || '';
   const mo = document.getElementById('filter-month')?.value || '';
 
+  const broker = document.getElementById('filter-broker')?.value || '';
+
   allRowsFiltered = allRows.filter(r => {
+    if(broker && r.broker !== broker) return false;
     if(!r.loadDate || r.loadDate === '—') return !yr && !mo;
     const parts = r.loadDate.split('/');
     const rMo = parts[0], rYr = parts[1];
@@ -598,11 +624,16 @@ function applyDateFilter(){
 function openStatePanel(stateCode){
   currentStateCode = stateCode;
   const hasFilter = (document.getElementById('filter-year')?.value||'') ||
-                    (document.getElementById('filter-month')?.value||'');
+                    (document.getElementById('filter-month')?.value||'') ||
+                    (document.getElementById('filter-broker')?.value||'');
   const base = hasFilter ? allRowsFiltered : allRows;
 
-  // Rutas que pasan por este estado (From O To)
-  const routes = base.filter(r => r.fromState === stateCode || r.toState === stateCode);
+  // Rutas según el modo del panel (independiente del modo del mapa)
+  const routes = base.filter(r => {
+    if(panelMode === 'from') return r.fromState === stateCode;
+    if(panelMode === 'to')   return r.toState   === stateCode;
+    return r.fromState === stateCode || r.toState === stateCode;
+  });
 
   const totalRate = routes.reduce((s,r)=>s+r.rate,0);
   const withRpm   = routes.filter(r=>r.rpm>0);
@@ -613,9 +644,14 @@ function openStatePanel(stateCode){
   const panelEl = document.getElementById('state-panel');
   if(!titleEl || !metaEl || !panelEl) return;
 
+  syncPanelButtons(panelMode);
+  // Clear search box
+  const searchEl = document.getElementById('panel-search');
+  if(searchEl) searchEl.value = '';
   titleEl.textContent = (STATE_NAMES[stateCode]||stateCode) + ' (' + stateCode + ')';
-  metaEl.textContent  = routes.length + ' rutas · Total Rate: ' + fmtMoney(totalRate) + ' · RPM Prom: $' + avgRpm.toFixed(4);
+  metaEl.textContent  = routes.length + ' rutas · Total Rate: ' + fmtMoney(totalRate) + ' · RPM Prom: $' + avgRpm.toFixed(2);
 
+  _panelRoutes = routes;
   panelEl.style.display = 'block';
   renderStateTable(routes);
   setTimeout(()=>panelEl.scrollIntoView({behavior:'smooth',block:'start'}),50);
@@ -642,7 +678,7 @@ function renderStateTable(routes){
       '<td style="padding:8px 14px"><span style="color:var(--from);font-family:monospace;font-size:0.72rem">'+r.fromState+'</span> <span style="color:var(--muted);font-size:0.67rem">'+r.fromFull+'</span></td>'+
       '<td style="padding:8px 14px"><span style="color:var(--to);font-family:monospace;font-size:0.72rem">'+r.toState+'</span> <span style="color:var(--muted);font-size:0.67rem">'+r.toFull+'</span></td>'+
       '<td style="padding:8px 14px;text-align:right;font-family:monospace;color:var(--text)">'+fmtMoney(r.rate)+'</td>'+
-      '<td style="padding:8px 14px;text-align:right;font-family:monospace;color:'+rpmColor+';font-weight:500">$'+r.rpm.toFixed(4)+'</td>'+
+      '<td style="padding:8px 14px;text-align:right;font-family:monospace;color:'+rpmColor+';font-weight:500">$'+r.rpm.toFixed(2)+'</td>'+
       '<td style="padding:8px 14px;text-align:center;font-family:monospace;color:var(--muted);font-size:0.7rem">'+r.loadDate+'</td>'+
     '</tr>';
   }).join('');
@@ -652,15 +688,53 @@ function sortStateTable(field){
   if(stateSortField===field) stateSortDir*=-1;
   else { stateSortField=field; stateSortDir=(field==='from'||field==='to'||field==='date')?1:-1; }
   const hasFilter = (document.getElementById('filter-year')?.value||'') ||
-                    (document.getElementById('filter-month')?.value||'');
+                    (document.getElementById('filter-month')?.value||'') ||
+                    (document.getElementById('filter-broker')?.value||'');
   const base = hasFilter ? allRowsFiltered : allRows;
-  const routes = base.filter(r => r.fromState===currentStateCode || r.toState===currentStateCode);
+  const routes = base.filter(r => {
+    if(panelMode === 'from') return r.fromState === currentStateCode;
+    if(panelMode === 'to')   return r.toState   === currentStateCode;
+    return r.fromState===currentStateCode || r.toState===currentStateCode;
+  });
   renderStateTable(routes);
 }
 
 function closeStatePanel(){
   document.getElementById('state-panel').style.display='none';
   currentStateCode=null;
+}
+
+var panelMode = 'from';
+var _panelRoutes = [];
+
+function syncPanelButtons(m){
+  ['from','to','both'].forEach(k => {
+    const btn = document.getElementById('panel-tog-'+k);
+    if(!btn) return;
+    const colors = {from:['#1a2a4a','#4f8ef7','#4f8ef7'], to:['#2a1a1a','#f74f7a','#f74f7a'], both:['#1e1a2a','#a855f7','#a855f7']};
+    if(k===m){ btn.style.background=colors[k][0]; btn.style.borderColor=colors[k][1]; btn.style.color=colors[k][2]; }
+    else { btn.style.background='transparent'; btn.style.borderColor='var(--border)'; btn.style.color='var(--muted)'; }
+  });
+}
+
+function setPanelMode(m){
+  panelMode = m;
+  syncPanelButtons(m);
+  if(currentStateCode) openStatePanel(currentStateCode);
+}
+
+function filterStatePanel(){
+  const q = (document.getElementById('panel-search')?.value||'').toLowerCase();
+  const rows = q ? _panelRoutes.filter(r => {
+    // Search only in the active side (From → from fields; To → to fields; Both → all)
+    const inFrom = r.fromFull.toLowerCase().includes(q) || r.fromState.toLowerCase().includes(q);
+    const inTo   = r.toFull.toLowerCase().includes(q)   || r.toState.toLowerCase().includes(q);
+    const inBroker = (r.broker||'').toLowerCase().includes(q);
+    if(panelMode === 'from') return inFrom || inBroker;
+    if(panelMode === 'to')   return inTo   || inBroker;
+    return inFrom || inTo || inBroker;
+  }) : [..._panelRoutes];
+  renderStateTable(rows);
 }
 </script>
 </body>
